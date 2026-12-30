@@ -699,6 +699,7 @@ export async function discoverRecentImages({
   const seen = new Set();
   const byKey = new Map();
   const currentOnly = scope === "current";
+  const smartOrder = scope === "smart";
   const { convToTerminal, terminalToConvs } = buildTerminalConvMap(liveTerminals);
   const focusTerm = focusCtx.terminal || null;
   const focusConvSet = focusTerm ? (terminalToConvs.get(focusTerm) || new Set()) : new Set();
@@ -759,6 +760,9 @@ export async function discoverRecentImages({
       if (existing) {
         if (entry.source === "terminal" && existing.source !== "terminal") {
           existing.source = "terminal";
+        }
+        if (entry.source === "terminal" || (entry.source === "agy" && entry.terminal)) {
+          existing.weakOwner = false;
         }
         if (existing.weakOwner && entry.source === "hist" && (entry.terminal || entry.program)) {
           if (entry.terminal) existing.terminal = entry.terminal;
@@ -1076,6 +1080,29 @@ export async function discoverRecentImages({
     for (const item of list) add(item);
   }
 
-  out.sort((a, b) => ((b.mtimeSec || b.createdAtSec || 0) - (a.mtimeSec || a.createdAtSec || 0)));
+  for (const item of out) {
+    if (!focusTerm) {
+      item.sessionTier = 0;
+    } else if (
+      item.source === "terminal" ||
+      (item.terminal === focusTerm && item.weakOwner !== true) ||
+      (item.convId && focusConvSet.has(item.convId))
+    ) {
+      item.sessionTier = 2;
+    } else if (item.terminal === focusTerm && item.weakOwner === true) {
+      item.sessionTier = 1;
+    } else {
+      item.sessionTier = 0;
+    }
+  }
+
+  if (smartOrder) {
+    out.sort((a, b) =>
+      ((b.sessionTier || 0) - (a.sessionTier || 0)) ||
+      ((b.mtimeSec || b.createdAtSec || 0) - (a.mtimeSec || a.createdAtSec || 0))
+    );
+  } else {
+    out.sort((a, b) => ((b.mtimeSec || b.createdAtSec || 0) - (a.mtimeSec || a.createdAtSec || 0)));
+  }
   return out.slice(0, 40);
 }

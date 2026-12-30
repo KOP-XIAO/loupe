@@ -1384,3 +1384,73 @@ test("REAL find -H follows symlinked workspace root and prunes .venv", { skip: p
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("discoverRecentImages: scope='smart' prioritizes strong > weak CWD > other, protects current session from 40-item cap, and falls back when empty", async () => {
+  const cActive = "81273295-19be-47a4-bc09-bada762b2a78";
+  const brain = "/root/.gemini/antigravity-cli/brain";
+  const agyProg = { key: "antigravity", name: "Antigravity", icon: "icons/antigravity.svg", tint: false };
+  const otherProg = { key: "codex", name: "Codex", icon: "icons/codex.svg", tint: false };
+  const liveTerminals = [
+    { address: "t1q", state: "live", cwd: "/unique-proj", foreground: { argv: ["agy", "--conversation", cActive] }, program: agyProg },
+    { address: "t9", state: "live", cwd: "/other-proj", program: otherProg },
+  ];
+  const present = new Set([brain, `${brain}/${cActive}`, "/unique-proj", "/other-proj"]);
+  const fsStub = {
+    async exists(p) { return present.has(p); },
+    async readFile(p) {
+      if (p.endsWith("/index.json")) {
+        const entries = [];
+        // 45 newer images belonging to another terminal (t9)
+        for (let i = 0; i < 45; i++) {
+          const cf = `${String(i).padStart(12, "0")}-o.png`;
+          entries.push({
+            cacheFile: cf, original: `/other-proj/o${i}.png`, machine: null,
+            mtimeSec: 1700005000 + i, createdAtSec: 1700005000 + i, bytes: 10, width: 10, height: 10,
+            format: "png", terminal: "t9", program: otherProg,
+          });
+        }
+        return JSON.stringify({ entries });
+      }
+      throw new Error("ENOENT");
+    },
+    async readdir() {
+      return Array.from({ length: 45 }, (_, i) => `${String(i).padStart(12, "0")}-o.png`);
+    },
+  };
+  const exec = async (cmd, args) => {
+    const dir = args[0] === "-H" ? args[1] : args[0];
+    if (cmd === "find" && dir === brain) {
+      return { code: 0, stdout: `1700000100\t1700000100\t10\t${brain}/${cActive}/cur-agy.png\n`, stderr: "" };
+    }
+    if (cmd === "find" && dir === "/unique-proj") {
+      return { code: 0, stdout: "1700000200\t1700000200\t10\t/unique-proj/weak-cwd.png\n", stderr: "" };
+    }
+    return { code: 0, stdout: "", stderr: "" };
+  };
+  const hc = async () => ({ code: 0, stdout: "", stderr: "" });
+
+  // Smart mode with active session images: strong (tier 2) > weak CWD (tier 1) > 45 newer others (tier 0)
+  const smart = plain(await discoverRecentImages({
+    exec, hc, fs: fsStub, homeDir: "/root", appHomeDir: "/root/.config/herdr-app",
+    focusCtx: { terminal: "t1q", machine: null, cwd: "/unique-proj" },
+    scope: "smart", liveTerminals,
+  }));
+  assert.equal(smart.length, 40);
+  assert.equal(smart[0].pathOrUrl, `${brain}/${cActive}/cur-agy.png`, "strong current-session AGY image pinned first despite older mtime");
+  assert.equal(smart[0].sessionTier, 2);
+  assert.equal(smart[1].pathOrUrl, "/unique-proj/weak-cwd.png", "weak unique-CWD image ranked second");
+  assert.equal(smart[1].sessionTier, 1);
+  assert.equal(smart[2].pathOrUrl, "/other-proj/o44.png", "newest other-session image follows in descending mtime order");
+  assert.equal(smart[2].sessionTier, 0);
+
+  // Empty active session (t_empty has no images): falls back seamlessly to pure descending mtime order
+  const fallback = plain(await discoverRecentImages({
+    exec, hc, fs: fsStub, homeDir: "/root", appHomeDir: "/root/.config/herdr-app",
+    focusCtx: { terminal: "t_empty", machine: null, cwd: "/empty-proj" },
+    scope: "smart", liveTerminals: [...liveTerminals, { address: "t_empty", state: "live", cwd: "/empty-proj" }],
+  }));
+  assert.equal(fallback.length, 40);
+  assert.equal(fallback[0].pathOrUrl, "/other-proj/o44.png", "smart mode falls back to newest overall when current session is empty");
+  assert.equal(fallback[0].sessionTier, 0);
+  assert.ok(fallback.every((it) => it.sessionTier === 0));
+});
