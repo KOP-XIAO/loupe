@@ -1045,7 +1045,7 @@ test("main.js: an empty floating window keeps a closable top bar (drag, Refresh,
   assert.ok(calls.some(([m]) => m === "cursor_grab"), "empty top bar is still a drag handle");
   assert.ok(calls.some(([m]) => m === "track_focus"), "empty window tracks focus so keys reach it");
   assert.ok(!ids.includes("lp-prev") && !ids.includes("lp-next"), "no paging controls without a gallery");
-  const imageActions = ["lp-minus", "lp-plus", "lp-fit", "lp-one", "lp-jump", "lp-reveal", "lp-copy"];
+  const imageActions = ["lp-minus", "lp-plus", "lp-fit", "lp-one", "lp-jump", "lp-reveal", "lp-copy-img", "lp-copy"];
   assert.deepEqual(ids.filter((id) => imageActions.includes(id)), [], "the empty top bar has no zoom or copy controls");
 
   const keyHandlers = calls.filter(([m]) => m === "on_key_down").map(([, fn]) => fn);
@@ -2027,7 +2027,7 @@ test("main.js WindowMode: narrow top bar (420px / 336px) splits into two rows wi
     return el;
   };
   const navIds = ["lp-prev", "lp-page-index", "lp-next", "lp-refresh", "lp-close"];
-  const actionIds = ["lp-minus", "lp-plus", "lp-fit", "lp-one", "lp-jump", "lp-reveal", "lp-copy"];
+  const actionIds = ["lp-minus", "lp-plus", "lp-fit", "lp-one", "lp-jump", "lp-reveal", "lp-copy-img", "lp-copy"];
   const idOf = (node) => node?.attrs?.get("id");
   const idsOf = (row) => row.kids.map(idOf).filter(Boolean);
   const readouts = (nodes) => [
@@ -2765,7 +2765,7 @@ test("main.js: iconButton, barButton, rows, preview stage, and floating window r
   inst.panelMode.preview = item;
   inst.render(cx);
 
-  for (const id of ["lp-panel-refresh", "lp-panel-clear", "lp-panel-close", "lp-pv-open", "lp-pv-jump", "lp-pv-reveal", "lp-pv-copy", "lp-pv-del"]) {
+  for (const id of ["lp-panel-refresh", "lp-panel-clear", "lp-panel-close", "lp-pv-open", "lp-pv-jump", "lp-pv-reveal", "lp-pv-copy-img", "lp-pv-copy", "lp-pv-del"]) {
     const calls = t.findById(id);
     assert.ok(calls, `${id} rendered`);
     const tip = calls.find(([m]) => m === "tooltip")?.[1];
@@ -2813,7 +2813,7 @@ test("main.js: iconButton, barButton, rows, preview stage, and floating window r
   instWin.windowMode.gallery = [item, item2];
   instWin.windowMode.index = 0;
   instWin.render(cx);
-  for (const id of ["lp-prev", "lp-next", "lp-minus", "lp-fit", "lp-one", "lp-plus", "lp-jump", "lp-reveal", "lp-copy", "lp-close"]) {
+  for (const id of ["lp-prev", "lp-next", "lp-minus", "lp-fit", "lp-one", "lp-plus", "lp-jump", "lp-reveal", "lp-copy-img", "lp-copy", "lp-close"]) {
     const calls = tw.findById(id);
     assert.ok(calls?.some(([m, v]) => m === "tooltip" && typeof v === "string" && v.length > 0), `Window ${id} has tooltip`);
     assert.ok(calls?.some(([m, v]) => m === "accessibility_label" && typeof v === "string" && v.length > 0), `Window ${id} has accessibility_label`);
@@ -4048,13 +4048,18 @@ test("main.js PanelMode: unified hover renders large stage preview, compact aspe
   for (const id of ["lp-row-jump-0", "lp-row-reveal-0", "lp-row-copy-0"]) {
     assert.equal(tr.findById(id), null, `${id} removed from active list row`);
   }
-  for (const id of ["lp-pv-open", "lp-pv-jump", "lp-pv-reveal", "lp-pv-copy", "lp-pv-del"]) {
+  for (const id of ["lp-pv-open", "lp-pv-jump", "lp-pv-reveal", "lp-pv-copy-img", "lp-pv-copy", "lp-pv-del"]) {
     assert.ok(tr.findById(id)?.some(([m, v]) => m === "size" && v === 22), `${id} uses compact 22px toolbar button`);
   }
   const activeRowCalls = tr.findById("lp-row-0");
   assert.ok(activeRowCalls?.some(([m, v]) => m === "border_l" && v === 2), "active row shows 2px left accent bar");
+  assert.ok(activeRowCalls?.some(([m, v]) => m === "py" && v === 5), "active row uses balanced py(5)");
   assert.ok(activeRowCalls?.some(([m, v]) => m === "pl" && v === 8) && activeRowCalls?.some(([m, v]) => m === "pr" && v === 10), "active row keeps text aligned");
-  assert.ok(tr.findById("lp-row-1")?.some(([m, v]) => m === "px" && v === 10), "inactive row uses px(10)");
+  const inactiveRowCalls = tr.findById("lp-row-1");
+  assert.ok(inactiveRowCalls?.some(([m, v]) => m === "px" && v === 10), "inactive row uses px(10)");
+  assert.ok(inactiveRowCalls?.some(([m, v]) => m === "py" && v === 5), "inactive row uses balanced py(5)");
+  assert.ok(tr.calls.some(([m, v]) => m === "line_height" && v === 1.3), "row filename uses balanced line_height(1.3)");
+  assert.ok(tr.calls.some(([m, v]) => m === "line_height" && v === 1.25), "row path uses balanced line_height(1.25)");
 
   // Dynamic badge column width adapts tightly to label length: 2 -> 31, 3 -> 38, 4 -> 42
   const savedItems = inst.panelMode.items;
@@ -4156,10 +4161,16 @@ test("main.js PanelMode: unified hover renders large stage preview, compact aspe
   assert.ok(tr.calls.some(([m, v]) => m === "child" && v === "Created"), "different created/modified shows Created");
   assert.ok(tr.calls.some(([m, v]) => m === "child" && v === "Modified"), "different created/modified shows Modified");
   const infoActions = tr.findById("lp-info-actions");
-  assert.ok(infoActions?.some(([m]) => m === "bg"), "lp-info-actions uses segmented tonal background");
-  assert.ok(infoActions?.some(([m, v]) => m === "p" && v === 2), "lp-info-actions uses p(2) inset");
+  assert.ok(infoActions, "lp-info-actions rendered");
+  assert.ok(infoActions?.some(([m]) => m === "bg") && infoActions?.some(([m, v]) => m === "p" && v === 2), "lp-info-actions is a single segmented tonal tray with p(2)");
+  assert.ok(infoActions?.some(([m]) => m === "justify_between"), "lp-info-actions spaces single-row buttons evenly");
   assert.ok(!infoActions?.some(([m]) => m === "border_t"), "lp-info-actions drops top hairline divider");
+  assert.equal(tr.findById("lp-info-copy-row"), null, "removed second row lp-info-copy-row");
+  assert.equal(tr.findById("lp-info-nav-row"), null, "removed second row lp-info-nav-row");
+  assert.ok(tr.calls.some(([m, v]) => m === "child" && v === "Image"), "info card includes compact Image label");
+  assert.ok(tr.calls.some(([m, v]) => m === "child" && v === "Path"), "info card includes compact Path label");
   assert.ok(!tr.findById("lp-info-copy")?.some(([m]) => m === "border"), "segmented action buttons drop individual borders");
+  assert.ok(!tr.findById("lp-info-copy-img")?.some(([m]) => m === "border"), "Copy Image button drops individual border");
 
   // Timestamp deduplication: identical Created and Modified shows only Created
   const sameTsItem = { ...cachedItem, mtimeSec: cachedItem.createdAtSec };
@@ -4181,10 +4192,10 @@ test("main.js PanelMode: unified hover renders large stage preview, compact aspe
   assert.ok(bridge?.some(([m, v]) => m === "pr" && v === 8), "lp-info-bridge spans the 8px gap seamlessly");
   assert.equal(typeof bridge?.find(([m]) => m === "on_hover")?.[1], "function", "lp-info-bridge owns hover keep-alive");
   assert.equal(typeof bridge?.find(([m]) => m === "on_mouse_down")?.[2], "function", "lp-info-bridge stops click-through");
-  for (const id of ["lp-info-copy", "lp-info-reveal", "lp-info-jump", "lp-info-open"]) {
+  for (const id of ["lp-info-copy-img", "lp-info-copy", "lp-info-reveal", "lp-info-jump", "lp-info-open"]) {
     assert.ok(tr.findById(id), `${id} action button rendered inside lp-info-card`);
   }
-  // Clicking Copy writes full path, keeps info card open, and flips button to Copied + check.svg
+  // Clicking Copy writes full path, keeps info card open, flips tooltip/icon, and keeps Path label stable
   tr.findById("lp-info-copy").find(([m]) => m === "on_click")[1]({}, cx);
   assert.equal(clipboard[clipboard.length - 1], cachedItem.pathOrUrl, "info Copy writes full path to clipboard");
   assert.ok(inst.panelMode.hoverOpen, "clicking Copy keeps info card open to show feedback");
@@ -4192,7 +4203,7 @@ test("main.js PanelMode: unified hover renders large stage preview, compact aspe
   inst.render(cx);
   const copyAfter = tr.findById("lp-info-copy");
   assert.ok(copyAfter?.some(([m, v]) => m === "tooltip" && v === "Copied!"), "Copy button tooltip switches to Copied!");
-  assert.ok(tr.calls.some(([m, v]) => m === "child" && v === "Copied"), "Copy button label switches to Copied");
+  assert.ok(tr.calls.some(([m, v]) => m === "child" && v === "Path"), "Copy button keeps stable Path label without shifting row width");
   assert.ok(tr.calls.some(([m, v]) => m === "svg" && v === "mods/loupe/icons/check.svg"), "Copy button swaps to check.svg");
 
   // Clicking Reveal and Jump closes the info card cleanly
@@ -4246,5 +4257,278 @@ test("main.js PanelMode: unified hover renders large stage preview, compact aspe
   inst2.panelMode.setScope("smart", cx);
   await Promise.all(tasks.splice(0));
   assert.equal(inst2.panelMode.selected, 0, "switching All -> Smart resets selection to index 0");
+});
+
+test("main.js: Copy Image works across macOS/Windows/Linux, caches remote/URL items, rejects MP4, updates feedback, and supports Cmd/Ctrl+C", async () => {
+  const makeTimer = () => {
+    const entries = [];
+    return {
+      entries,
+      after(ms, fn) {
+        const entry = { ms, fn, cancelled: false, cancel() { entry.cancelled = true; } };
+        entries.push(entry);
+        return entry;
+      },
+      every() { return { cancel() {} }; },
+      runLast(cx) {
+        const e = entries[entries.length - 1];
+        if (e && !e.cancelled) e.fn(cx);
+      },
+    };
+  };
+
+  // 1) macOS: local PNG, JPEG, and SVG pass positional args safely (never interpolated)
+  for (const [path, fmt] of [
+    ["/tmp/a 'quoted' $shot.png", "png"],
+    ["/tmp/photo.jpg", "jpeg"],
+    ["/tmp/icon.svg", "svg"],
+  ]) {
+    const { store, fs } = fsMock();
+    store.set(path, PNG);
+    const execs = [];
+    const timer = makeTimer();
+    const tasks = [];
+    const herdr = herdrMock({
+      window: () => ({ visible: true, platform: "macos" }),
+      layout: () => ({ id: "loupe", type: "block", hidden: false, content: { mod: "loupe" } }),
+      exec: async (...a) => { execs.push(a); return { code: 0, stdout: "", stderr: "" }; },
+    }, store);
+    const tr = makeTrackers();
+    const main = (await loadModule("main.js", makeContext(), { herdr, "fs/promises": fs, ...tr.ui }, { fresh: true })).namespace;
+    const cx = { focus_handle: () => ({ focus() {} }), notify() {}, stop_propagation() {}, write_to_clipboard() {}, timer, spawn(fn) { tasks.push(Promise.resolve().then(() => fn(cx))); } };
+    const inst = new main.default();
+    inst.init({}, cx);
+    await Promise.all(tasks.splice(0));
+    const item = { kind: "file", pathOrUrl: path, displayPath: path, machine: null, source: "cwd", format: fmt === "jpeg" ? "jpeg" : fmt };
+    inst.panelMode.items = [item];
+    inst.panelMode.selected = 0;
+    inst.panelMode.preview = item;
+    inst.panelMode.copyImageItem(item, item, cx);
+    await Promise.all(tasks.splice(0));
+    const osa = execs.filter(([c]) => c === "osascript");
+    assert.equal(osa.length, 1, `macOS ${fmt} runs osascript once`);
+    const [cmd, args, opts] = osa[0];
+    assert.equal(cmd, "osascript");
+    assert.equal(opts.on, undefined, "clipboard exec is always local");
+    assert.deepEqual([...args.slice(0, 3)], ["-l", "JavaScript", "-e"]);
+    assert.equal(args[3].includes(path), false, "path is never interpolated into JXA script");
+    assert.equal(args[4], path);
+    assert.equal(args[5], fmt);
+  }
+
+  // 2) Windows: Base64-encoded path and STA WinForms PNG clipboard command
+  {
+    const winPath = "C:\\Users\\me\\pic 'quote'.png";
+    const { store, fs } = fsMock();
+    store.set(winPath, PNG);
+    const execs = [];
+    const tasks = [];
+    const timer = makeTimer();
+    const herdr = herdrMock({
+      window: () => ({ visible: true, platform: "windows" }),
+      appHome: () => "C:\\Users\\me\\.config\\herdr-app",
+      layout: () => ({ id: "loupe", type: "block", hidden: false, content: { mod: "loupe" } }),
+      exec: async (...a) => { execs.push(a); return { code: 0, stdout: "", stderr: "" }; },
+    }, store);
+    const tr = makeTrackers();
+    const main = (await loadModule("main.js", makeContext(), { herdr, "fs/promises": fs, ...tr.ui }, { fresh: true })).namespace;
+    const cx = { focus_handle: () => ({ focus() {} }), notify() {}, stop_propagation() {}, write_to_clipboard() {}, timer, spawn(fn) { tasks.push(Promise.resolve().then(() => fn(cx))); } };
+    const inst = new main.default();
+    inst.init({}, cx);
+    await Promise.all(tasks.splice(0));
+    const item = { kind: "file", pathOrUrl: winPath, displayPath: winPath, machine: null, source: "cwd", format: "png" };
+    inst.panelMode.copyImageItem(item, item, cx);
+    await Promise.all(tasks.splice(0));
+    const ps = execs.filter(([c]) => c === "powershell.exe");
+    assert.equal(ps.length, 1, "Windows copy runs powershell once");
+    const [cmd, args] = ps[0];
+    assert.equal(cmd, "powershell.exe");
+    assert.ok(args.includes("-STA"), "Windows clipboard uses -STA");
+    const script = args[args.length - 1];
+    assert.ok(script.includes("System.Windows.Forms") && script.includes("SetDataObject") && script.includes("'PNG'"));
+    const b64 = script.match(/FromBase64String\('([^']+)'\)/)[1];
+    assert.equal(Buffer.from(b64, "base64").toString("utf8"), winPath);
+  }
+
+  // 3) Linux: sh positional args + exit 127 warning
+  {
+    const linuxPath = "/tmp/pic.png";
+    const { store, fs } = fsMock();
+    store.set(linuxPath, PNG);
+    const execs = [];
+    const tasks = [];
+    const herdr = herdrMock({
+      window: () => ({ visible: true, platform: "linux" }),
+      layout: () => ({ id: "loupe", type: "block", hidden: false, content: { mod: "loupe" } }),
+      exec: async (...a) => { execs.push(a); return { code: 127, stdout: "", stderr: "" }; },
+    }, store);
+    const tr = makeTrackers();
+    const main = (await loadModule("main.js", makeContext(), { herdr, "fs/promises": fs, ...tr.ui }, { fresh: true })).namespace;
+    const cx = { focus_handle: () => ({ focus() {} }), notify() {}, stop_propagation() {}, write_to_clipboard() {}, timer: makeTimer(), spawn(fn) { tasks.push(Promise.resolve().then(() => fn(cx))); } };
+    const inst = new main.default();
+    inst.init({}, cx);
+    await Promise.all(tasks.splice(0));
+    const item = { kind: "file", pathOrUrl: linuxPath, displayPath: linuxPath, machine: null, source: "cwd", format: "png" };
+    inst.panelMode.copyImageItem(item, item, cx);
+    await Promise.all(tasks.splice(0));
+    const shCopy = execs.filter(([c, a]) => c === "sh" && a?.[2] === "loupe-copy-image");
+    assert.equal(shCopy.length, 1, "Linux copy runs loupe-copy-image once");
+    assert.equal(shCopy[0][1][3], linuxPath);
+    assert.equal(shCopy[0][1][4], "png");
+    assert.ok(herdr.calls.some(([c, n]) => c === "notify" && /wl-copy|xclip/.test(n?.body || "")), "exit 127 warns user to install wl-copy/xclip");
+  }
+
+  // 4) Remote item: caches locally first on first copy, reuses cache on second copy
+  {
+    const app = "/root/.config/herdr-app";
+    const { store, fs } = fsMock();
+    let remoteFetches = 0;
+    const clipExecs = [];
+    const tasks = [];
+    const timer = makeTimer();
+    const b64Png = Buffer.from(PNG).toString("base64");
+    const herdr = herdrMock({
+      window: () => ({ visible: true, platform: "macos" }),
+      appHome: () => app,
+      layout: () => ({ id: "loupe", type: "block", hidden: false, content: { mod: "loupe" } }),
+      exec: async (cmd, args, opts) => {
+        if (opts?.on === "vps/a") {
+          remoteFetches++;
+          return { code: 0, stdout: `100\t${PNG.length}\t100\n${b64Png}\n`, stderr: "" };
+        }
+        if (cmd === "sh" && args[2] === "loupe-alloc") {
+          if (store.has(args[3])) return { code: 9, stdout: "", stderr: "" };
+          store.set(args[3], new Uint8Array(0));
+          return { code: 0, stdout: "", stderr: "" };
+        }
+        if (cmd === "osascript") {
+          clipExecs.push(args);
+          return { code: 0, stdout: "", stderr: "" };
+        }
+        return { code: 0, stdout: "", stderr: "" };
+      },
+    }, store);
+    const tr = makeTrackers();
+    const main = (await loadModule("main.js", makeContext(), { herdr, "fs/promises": fs, ...tr.ui }, { fresh: true })).namespace;
+    const cx = { focus_handle: () => ({ focus() {} }), notify() {}, stop_propagation() {}, write_to_clipboard() {}, timer, spawn(fn) { tasks.push(Promise.resolve().then(() => fn(cx))); } };
+    const inst = new main.default();
+    inst.init({}, cx);
+    await Promise.all(tasks.splice(0));
+    const remoteItem = { kind: "file", pathOrUrl: "/srv/remote.png", displayPath: "/srv/remote.png", machine: "vps/a", source: "terminal", format: "png" };
+    inst.panelMode.items = [remoteItem];
+    inst.panelMode.selected = 0;
+    inst.panelMode.copyImageItem(remoteItem, null, cx);
+    await Promise.all(tasks.splice(0));
+    assert.equal(remoteFetches, 1, "uncached remote image fetched once");
+    assert.equal(clipExecs.length, 1, "cached remote copy sent to clipboard");
+    assert.ok(clipExecs[0][4].startsWith(`${app}/data/loupe/`), "clipboard copies local cached file");
+    inst.panelMode.copyImageItem(remoteItem, null, cx);
+    await Promise.all(tasks.splice(0));
+    assert.equal(remoteFetches, 1, "second copy reuses remembered local cache without re-fetching");
+    assert.equal(clipExecs.length, 2);
+  }
+
+  // 5) MP4 hides copy-image buttons & warns without invoking clipboard; PNG toolbar + Info + Window + Cmd+C/Cmd+Shift+C feedback
+  {
+    const { store, fs } = fsMock();
+    store.set("/tmp/a.png", PNG);
+    const clipExecs = [];
+    const clipboard = [];
+    const tasks = [];
+    const timer = makeTimer();
+    const herdr = herdrMock({
+      window: () => ({ visible: true, platform: "macos" }),
+      layout: () => ({ id: "loupe", type: "block", hidden: false, content: { mod: "loupe" } }),
+      exec: async (cmd, args) => {
+        if (cmd === "osascript") { clipExecs.push(args); return { code: 0, stdout: "", stderr: "" }; }
+        return { code: 0, stdout: "", stderr: "" };
+      },
+    }, store);
+    const tr = makeTrackers();
+    const main = (await loadModule("main.js", makeContext(), { herdr, "fs/promises": fs, ...tr.ui }, { fresh: true })).namespace;
+    const cx = { focus_handle: () => ({ focus() {} }), notify() {}, stop_propagation() {}, write_to_clipboard(s) { clipboard.push(s); }, timer, spawn(fn) { tasks.push(Promise.resolve().then(() => fn(cx))); } };
+    const inst = new main.default();
+    inst.init({}, cx);
+    await Promise.all(tasks.splice(0));
+    const pngItem = { kind: "file", pathOrUrl: "/tmp/a.png", displayPath: "/tmp/a.png", machine: null, source: "cwd", format: "png", width: 10, height: 10, bytes: PNG.length };
+    const mp4Item = { kind: "file", pathOrUrl: "/tmp/v.mp4", displayPath: "/tmp/v.mp4", machine: null, source: "cwd", format: "mp4", width: 10, height: 10, bytes: MP4.length };
+    inst.panelMode.items = [mp4Item, pngItem];
+    inst.panelMode.selected = 0;
+    inst.panelMode.preview = mp4Item;
+    inst.panelMode.hoverOpen = { kind: "info", id: "time-0", key: inst.panelMode.previewKey(mp4Item) };
+    inst.render(cx);
+    assert.equal(tr.findById("lp-pv-copy-img"), null, "MP4 hides lp-pv-copy-img");
+    assert.equal(tr.findById("lp-info-copy-img"), null, "MP4 hides lp-info-copy-img");
+    inst.panelMode.copyImageItem(mp4Item, mp4Item, cx);
+    await Promise.all(tasks.splice(0));
+    assert.equal(clipExecs.length, 0, "MP4 copy image never invokes clipboard script");
+    assert.ok(herdr.calls.some(([c, n]) => c === "notify" && /MP4/i.test(n?.body || "")), "MP4 copy image warns user");
+
+    // Select PNG and click lp-pv-copy-img -> Image copied! + check.svg -> resets after 1500ms
+    inst.panelMode.selected = 1;
+    inst.panelMode.preview = pngItem;
+    inst.panelMode.hoverOpen = { kind: "info", id: "time-1", key: inst.panelMode.previewKey(pngItem) };
+    tr.reset(); inst.render(cx);
+    tr.findById("lp-pv-copy-img").find(([m]) => m === "on_click")[1]({}, cx);
+    await Promise.all(tasks.splice(0));
+    assert.equal(clipExecs.length, 1);
+    tr.reset(); inst.render(cx);
+    assert.equal(tr.findById("lp-pv-copy-img")?.find(([m]) => m === "tooltip")?.[1], "Image copied!");
+    assert.equal(tr.findById("lp-info-copy-img")?.find(([m]) => m === "tooltip")?.[1], "Image copied!");
+    assert.ok(tr.calls.some(([m, v]) => m === "svg" && v === "mods/loupe/icons/check.svg"));
+    timer.runLast(cx);
+    tr.reset(); inst.render(cx);
+    assert.equal(tr.findById("lp-pv-copy-img")?.find(([m]) => m === "tooltip")?.[1], "Copy image");
+
+    // Cmd+C triggers Copy Image; Cmd+Shift+C triggers Copy Path
+    inst.panelMode.onKeyDown({ key: "c", is_held: false, modifiers: { platform: true } }, cx);
+    await Promise.all(tasks.splice(0));
+    assert.equal(clipExecs.length, 2, "Cmd+C invokes Copy Image on macOS");
+    inst.panelMode.onKeyDown({ key: "c", is_held: false, modifiers: { platform: true, shift: true } }, cx);
+    assert.equal(clipboard[clipboard.length - 1], "/tmp/a.png", "Cmd+Shift+C copies path on macOS");
+
+    // Floating window lp-copy-img feedback + Cmd+C
+    const herdrWin = herdrMock({
+      props: () => ({ mode: "window", overlay: "ov1", item: pngItem }),
+      window: () => ({ visible: true, platform: "macos" }),
+      exec: async (cmd, args) => {
+        if (cmd === "osascript") { clipExecs.push(args); return { code: 0, stdout: "", stderr: "" }; }
+        return { code: 0, stdout: "", stderr: "" };
+      },
+    }, store);
+    const tw = makeTrackers();
+    const mainWin = (await loadModule("main.js", makeContext(), { herdr: herdrWin, "fs/promises": fs, ...tw.ui }, { fresh: true })).namespace;
+    const winInst = new mainWin.default();
+    winInst.init({}, cx);
+    await Promise.all(tasks.splice(0));
+    winInst.windowMode.winWidth = 900;
+    winInst.windowMode.item = pngItem;
+    winInst.render(cx);
+    tw.findById("lp-copy-img").find(([m]) => m === "on_click")[1]({}, cx);
+    await Promise.all(tasks.splice(0));
+    assert.equal(clipExecs.length, 3, "window lp-copy-img copies image");
+    tw.reset(); winInst.render(cx);
+    assert.equal(tw.findById("lp-copy-img")?.find(([m]) => m === "tooltip")?.[1], "Image copied!");
+    timer.runLast(cx);
+    tw.reset(); winInst.render(cx);
+    assert.equal(tw.findById("lp-copy-img")?.find(([m]) => m === "tooltip")?.[1], "Copy image");
+
+    // Monochrome currentColor SVG renders via svg().text_color() with 4x vector upscale (24->96), while PNG uses image()
+    const monoSvg = {
+      kind: "file", pathOrUrl: "/tmp/copy-image.svg", displayPath: "/tmp/copy-image.svg",
+      machine: null, source: "cwd", format: "svg", monochrome: true, width: 24, height: 24, bytes: 375,
+      cacheFile: "0123456789ab-copy-image.svg", relPath: "data/loupe/0123456789ab-copy-image.svg",
+    };
+    inst.panelMode.items = [monoSvg, pngItem];
+    inst.panelMode.selected = 0;
+    inst.panelMode.preview = monoSvg;
+    tr.reset(); inst.render(cx);
+    const monoEl = tr.findById(`lp-pv-img:${monoSvg.cacheFile}`);
+    assert.ok(monoEl, "monochrome SVG renders in preview stage");
+    assert.ok(monoEl.some(([m, v]) => m === "w" && v === 96) && monoEl.some(([m, v]) => m === "h" && v === 96), "24x24 SVG upscales 4x to 96x96 in preview stage");
+    assert.ok(monoEl.some(([m]) => m === "text_color"), "monochrome SVG applies theme text_color");
+    assert.ok(tr.calls.some(([m, v]) => m === "svg" && v === monoSvg.relPath), "monochrome SVG uses svg() element");
+    assert.ok(!tr.calls.some(([m, v]) => m === "image" && v === monoSvg.relPath), "monochrome SVG does not use image() element");
+  }
 });
 

@@ -1054,6 +1054,7 @@ export async function discoverRecentImages({
           width: Number(e.width) || 0,
           height: Number(e.height) || 0,
           format: typeof e.format === "string" ? e.format : "",
+          ...(e.monochrome ? { monochrome: true } : {}),
           terminal: itemTerm,
           convId,
           program: liveProg || storedProg || null,

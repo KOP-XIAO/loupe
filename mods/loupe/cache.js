@@ -377,6 +377,7 @@ async function commitIndex(deps, staged, target, deadlineMs) {
     format: meta.format || "png",
     width: meta.width || 0,
     height: meta.height || 0,
+    ...(meta.monochrome ? { monochrome: true } : {}),
     original: String(target.pathOrUrl ?? ""),
     machine: target.machine ?? null,
     label: target.label ?? null,
@@ -519,6 +520,7 @@ async function commitIndex(deps, staged, target, deadlineMs) {
     if (i >= 0) {
       Object.assign(index.entries[i], rec);
       if (!prog && "program" in index.entries[i]) delete index.entries[i].program;
+      if (!rec.monochrome && "monochrome" in index.entries[i]) delete index.entries[i].monochrome;
     } else {
       index.entries.push(rec);
     }
@@ -682,6 +684,7 @@ async function tryFastCacheHit(fs, appHomeDir, cacheFile, info) {
       width: indexed.width,
       height: indexed.height,
       bytes: indexed.bytes,
+      ...(indexed.monochrome ? { monochrome: true } : {}),
     },
     tmp: null,
     fastHit: true,

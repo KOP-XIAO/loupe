@@ -249,7 +249,7 @@ function parseSvg(b) {
   if (!open) return null;
   const tag = open[0];
   const attr = (name) => {
-    const m = tag.match(new RegExp("\\b" + name + "\\s*=\\s*[\"']([^\"']*)[\"']", "i"));
+    const m = tag.match(new RegExp("(?:^|\\s)" + name + "\\s*=\\s*[\"']([^\"']*)[\"']", "i"));
     return m ? m[1].trim() : null;
   };
   const parseLen = (raw) => {
@@ -258,6 +258,9 @@ function parseSvg(b) {
     if (!m) return null; // percentages / complex values handled by viewBox fallback
     return svgUnitToPx(parseFloat(m[1]), (m[2] || "px").toLowerCase());
   };
+  const usesCurrentColor = /\bcurrentColor\b/i.test(s);
+  const hasExplicitColor = /\b(?:fill|stroke|stop-color)\s*=\s*["']\s*(?!none\b|transparent\b|currentColor\b|inherit\b)[^"']+/i.test(s);
+  const monochrome = usesCurrentColor && !hasExplicitColor;
   let width = parseLen(attr("width"));
   let height = parseLen(attr("height"));
   if (!width || !height) {
@@ -274,9 +277,9 @@ function parseSvg(b) {
   }
   if (!width || !height) {
     // A syntactically valid SVG without intrinsic size: use a sane default.
-    return { format: "svg", width: 800, height: 600, estimated: true };
+    return { format: "svg", width: 800, height: 600, estimated: true, ...(monochrome ? { monochrome: true } : {}) };
   }
-  return { format: "svg", width, height };
+  return { format: "svg", width, height, ...(monochrome ? { monochrome: true } : {}) };
 }
 
 // ISO-BMFF boxes are traversed by length, never by scanning media payloads.

@@ -121,6 +121,14 @@ test("parseImageMeta handles PNG, GIF, WebP, JPEG and SVG", () => {
   deepEq(parseImageMeta(b('<svg viewBox="0 0 200 100"></svg>')), { format: "svg", width: 200, height: 100 });
   deepEq(parseImageMeta(b('<svg width="2in" height="10mm"></svg>')), { format: "svg", width: 192, height: 38 });
   deepEq(parseImageMeta(b("<svg></svg>")), { format: "svg", width: 800, height: 600, estimated: true });
+  deepEq(
+    parseImageMeta(b('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 0h24"/></svg>')),
+    { format: "svg", width: 24, height: 24, monochrome: true },
+  );
+  deepEq(
+    parseImageMeta(b('<svg viewBox="0 0 24 24" stroke-width="2" fill="#3B82F6"/>')),
+    { format: "svg", width: 24, height: 24 },
+  );
 });
 
 test("parseImageMeta rejects malformed headers (no false positives)", () => {
