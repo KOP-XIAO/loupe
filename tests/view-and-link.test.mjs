@@ -4462,7 +4462,16 @@ test("main.js: Copy Image works across macOS/Windows/Linux, caches remote/URL it
     inst.panelMode.copyImageItem(mp4Item, mp4Item, cx);
     await Promise.all(tasks.splice(0));
     assert.equal(clipExecs.length, 0, "MP4 copy image never invokes clipboard script");
-    assert.ok(herdr.calls.some(([c, n]) => c === "notify" && /MP4/i.test(n?.body || "")), "MP4 copy image warns user");
+    assert.ok(herdr.calls.some(([c, n]) => c === "notify" && /Cannot copy MP4 video as an image.*Cmd\+Shift\+C/.test(n?.body || "")), "MP4 copy image warns user with path shortcut");
+
+    // Cmd+C on MP4 row in PanelMode warns instead of swallowing silently
+    herdr.calls.length = 0;
+    let panelStop = false;
+    inst.panelMode.onKeyDown({ key: "c", is_held: false, modifiers: { platform: true } }, { ...cx, stop_propagation() { panelStop = true; } });
+    await Promise.all(tasks.splice(0));
+    assert.equal(panelStop, true, "PanelMode Cmd+C on MP4 stops propagation");
+    assert.equal(clipExecs.length, 0, "PanelMode Cmd+C on MP4 never invokes clipboard script");
+    assert.ok(herdr.calls.some(([c, n]) => c === "notify" && /Cannot copy MP4 video as an image.*Cmd\+Shift\+C/.test(n?.body || "")), "PanelMode Cmd+C on MP4 warns user");
 
     // Select PNG and click lp-pv-copy-img -> Image copied! + check.svg -> resets after 1500ms
     inst.panelMode.selected = 1;
@@ -4512,6 +4521,19 @@ test("main.js: Copy Image works across macOS/Windows/Linux, caches remote/URL it
     timer.runLast(cx);
     tw.reset(); winInst.render(cx);
     assert.equal(tw.findById("lp-copy-img")?.find(([m]) => m === "tooltip")?.[1], "Copy image");
+
+    // Cmd+C on MP4 in WindowMode warns instead of swallowing silently
+    herdrWin.calls.length = 0;
+    winInst.windowMode.item = mp4Item;
+    tw.reset(); winInst.render(cx);
+    const winKeyHandler = tw.findById("lp-window-root")?.find(([m]) => m === "on_key_down")?.[1];
+    assert.equal(typeof winKeyHandler, "function", "WindowMode exposes on_key_down");
+    let winStop = false;
+    winKeyHandler({ key: "c", is_held: false, modifiers: { platform: true } }, { ...cx, stop_propagation() { winStop = true; } });
+    await Promise.all(tasks.splice(0));
+    assert.equal(winStop, true, "WindowMode Cmd+C on MP4 stops propagation");
+    assert.equal(clipExecs.length, 3, "WindowMode Cmd+C on MP4 never invokes clipboard script");
+    assert.ok(herdrWin.calls.some(([c, n]) => c === "notify" && /Cannot copy MP4 video as an image.*Cmd\+Shift\+C/.test(n?.body || "")), "WindowMode Cmd+C on MP4 warns user");
 
     // Monochrome currentColor SVG renders via svg().text_color() with 4x vector upscale (24->96), while PNG uses image()
     const monoSvg = {

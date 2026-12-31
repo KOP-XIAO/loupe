@@ -834,7 +834,8 @@ async function copyLocalImageToClipboard(filePath, format) {
 async function copyImageToClipboard(item, pv, onCached = null) {
   if (!item || checking?.()) return false;
   if (isVideoItem(item, pv)) {
-    notify({ title: "Loupe", body: "Cannot copy MP4 video as an image", level: "warning" });
+    const pathShortcut = localPlatform() === "macos" ? "Cmd+Shift+C" : "Ctrl+Shift+C";
+    notify({ title: "Loupe", body: `Cannot copy MP4 video as an image (use ${pathShortcut} to copy path)`, level: "warning" });
     return false;
   }
   try {
@@ -1920,7 +1921,7 @@ class WindowMode {
         const copyKind = copyShortcutKind(e);
         if (copyKind && this.item) {
           if (copyKind === "path") this.copyPath(cx);
-          else if (!isVideoItem(this.item)) this.copyImage(cx);
+          else this.copyImage(cx);
           cx.stop_propagation();
           return;
         }
@@ -3026,7 +3027,7 @@ class PanelMode {
       const cur = this.items[this.selected];
       if (!cur) return;
       if (copyKind === "path") this.copyItem(cur, cx);
-      else if (!isVideoItem(cur, this.preview)) this.copyImageItem(cur, this.preview, cx);
+      else this.copyImageItem(cur, this.preview, cx);
     }
     cx.stop_propagation();
   }
